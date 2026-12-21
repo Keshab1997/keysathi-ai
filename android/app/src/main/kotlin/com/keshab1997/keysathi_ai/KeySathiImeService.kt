@@ -16,6 +16,8 @@ import android.widget.Toast
 class KeySathiImeService : InputMethodService() {
     private var caps = false
     private var symbols = false
+    private var bengaliMode = false
+    private var pendingRoman = ""
     private val ink = Color.rgb(24, 38, 32)
     private val page = Color.rgb(237, 241, 235)
 
@@ -44,7 +46,7 @@ class KeySathiImeService : InputMethodService() {
 
         val rows = if (symbols) listOf("1234567890", "@#\$%&*-+", "()!?:;'")
         else listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫")
-        rows.forEachIndexed { rowIndex, row ->
+        rows.forEach { row ->
             val line = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
                 orientation = LinearLayout.HORIZONTAL
@@ -60,13 +62,24 @@ class KeySathiImeService : InputMethodService() {
             root.addView(line)
         }
         val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
-        listOf("?123", "☻", "English · বাংলা", "space", "↵").forEach { label ->
-            val weight = if (label == "space") 4f else 1f
+        val languageLabel = if (bengaliMode) "বাংলা" else "EN · BN"
+        listOf("?123", "☻", languageLabel, "space", "↵").forEach { label ->
+            val weight = when (label) {
+                "space" -> 4f
+                languageLabel -> 1.5f
+                else -> 1f
+            }
             bottom.addView(keyButton(label) {
                 when (label) {
                     "?123" -> { symbols = !symbols; setInputView(onCreateInputView()) }
-                    "space" -> currentInputConnection?.commitText(" ", 1)
+                    "space" -> { finishComposition(); currentInputConnection?.commitText(" ", 1) }
                     "↵" -> sendEnter()
+                    languageLabel -> {
+                        finishComposition()
+                        bengaliMode = !bengaliMode
+                        caps = false
+                        setInputView(onCreateInputView())
+                    }
                     else -> currentInputConnection?.commitText(label, 1)
                 }
             }, LinearLayout.LayoutParams(0, dp(40), weight).apply {
@@ -80,16 +93,41 @@ class KeySathiImeService : InputMethodService() {
     private fun handleKey(char: Char) {
         when (char) {
             '⇧' -> { caps = !caps; setInputView(onCreateInputView()) }
-            '⌫' -> currentInputConnection?.deleteSurroundingText(1, 0)
+            '⌫' -> deleteBack()
             else -> {
-                val value = if (caps && char.isLetter()) char.uppercaseChar().toString() else char.toString()
-                currentInputConnection?.commitText(value, 1)
+                if (bengaliMode && char.isLetter()) {
+                    val value = if (char in listOf('T', 'D', 'N', 'S', 'R')) char else char.lowercaseChar()
+                    pendingRoman += value
+                    currentInputConnection?.setComposingText(BanglaTransliterator.convert(pendingRoman), 1)
+                } else {
+                    if (bengaliMode) finishComposition()
+                    val value = if (caps && char.isLetter()) char.uppercaseChar().toString() else char.toString()
+                    currentInputConnection?.commitText(value, 1)
+                }
                 if (caps) { caps = false; setInputView(onCreateInputView()) }
             }
         }
     }
 
+    private fun deleteBack() {
+        if (bengaliMode && pendingRoman.isNotEmpty()) {
+            pendingRoman = pendingRoman.dropLast(1)
+            currentInputConnection?.setComposingText(BanglaTransliterator.convert(pendingRoman), 1)
+            if (pendingRoman.isEmpty()) currentInputConnection?.finishComposingText()
+        } else {
+            currentInputConnection?.deleteSurroundingText(1, 0)
+        }
+    }
+
+    private fun finishComposition() {
+        if (pendingRoman.isNotEmpty()) {
+            currentInputConnection?.finishComposingText()
+            pendingRoman = ""
+        }
+    }
+
     private fun sendEnter() {
+        finishComposition()
         val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
         if (action != null && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             currentInputConnection?.performEditorAction(action)

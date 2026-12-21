@@ -12,7 +12,8 @@
 ## Batch 2 — real keyboard experience
 - [ ] Implement robust QWERTY layouts, symbols/numbers, shift, delete, enter/action keys, haptics, cursor control, and keyboard switching.
 - [x] Build onboarding that opens Android's input-method settings, shows the Android keyboard picker, and verifies selected/enabled state (never claim activation without OS confirmation).
-- [ ] Add English/Bangla language switching and input strategy; decide whether Bangla uses transliteration, Bengali script layout, or both.
+- [x] Choose Bangla phonetic transliteration as the first input mode (Keshab's choice).
+- [ ] Improve the offline Bangla transliteration dictionary/rules and add coverage tests; current native implementation is an MVP.
 - [ ] Add system dark mode, font scaling, landscape/tablet and small-screen behavior.
 - [ ] Add native IME tests/manual verification on real Android devices; no sensitive-field text collection.
 

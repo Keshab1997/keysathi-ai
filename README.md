@@ -13,7 +13,7 @@
 
 ## Current preview
 
-The app home has a polished dark-green/mint brand direction, keyboard mock, four AI action chips, privacy note, setup checklist, settings sheet, and navigation placeholders. On Android, the setup flow opens system input-method settings and the native keyboard picker, then reads the OS-reported enabled/selected state. The Android IME currently accepts basic English QWERTY key taps; its AI toolbar is intentionally a non-networking placeholder.
+The app home has a polished dark-green/mint brand direction, keyboard mock, four AI action chips, privacy note, setup checklist, settings sheet, and navigation placeholders. On Android, the setup flow opens system input-method settings and the native keyboard picker, then reads the OS-reported enabled/selected state. The Android IME accepts basic English QWERTY key taps and has an early offline Bangla phonetic composing mode; transliteration is a small MVP rule set, not a full Avro/Gboard replacement. Its AI toolbar is intentionally a non-networking placeholder.
 
 ## Run locally
 
