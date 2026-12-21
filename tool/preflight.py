@@ -21,6 +21,7 @@ try:
     ):
         ET.parse(path)
     print("Android XML parsed successfully")
+    run(sys.executable, "tool/validate_avro_rules.py")
 except (subprocess.CalledProcessError, OSError, ET.ParseError) as error:
     print(f"preflight failed: {error}", file=sys.stderr)
     sys.exit(1)

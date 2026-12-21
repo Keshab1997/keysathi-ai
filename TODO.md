@@ -13,7 +13,9 @@
 - [ ] Implement robust QWERTY layouts, symbols/numbers, shift, delete, enter/action keys, haptics, cursor control, and keyboard switching.
 - [x] Build onboarding that opens Android's input-method settings, shows the Android keyboard picker, and verifies selected/enabled state (never claim activation without OS confirmation).
 - [x] Choose Bangla phonetic transliteration as the first input mode (Keshab's choice).
-- [ ] Improve the offline Bangla transliteration dictionary/rules and add coverage tests; current native implementation is an MVP.
+- [x] Replace the starter transliterator with an offline Avro-rule parser and keep MPL-1.1 notices/source obligations.
+- [x] Add 412 upstream Avro conformance vectors to the preflight validation.
+- [ ] Compile and verify the native IME on Android; compare a real-device typing session and candidate behavior against the Avro reference corpus.
 - [ ] Add system dark mode, font scaling, landscape/tablet and small-screen behavior.
 - [ ] Add native IME tests/manual verification on real Android devices; no sensitive-field text collection.
 

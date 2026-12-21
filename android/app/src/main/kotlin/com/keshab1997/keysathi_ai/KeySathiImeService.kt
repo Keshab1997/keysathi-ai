@@ -18,8 +18,14 @@ class KeySathiImeService : InputMethodService() {
     private var symbols = false
     private var bengaliMode = false
     private var pendingRoman = ""
+    private lateinit var transliterator: BanglaTransliterator
     private val ink = Color.rgb(24, 38, 32)
     private val page = Color.rgb(237, 241, 235)
+
+    override fun onCreate() {
+        super.onCreate()
+        transliterator = BanglaTransliterator.load(this)
+    }
 
     override fun onCreateInputView(): View {
         val root = LinearLayout(this).apply {
@@ -98,7 +104,7 @@ class KeySathiImeService : InputMethodService() {
                 if (bengaliMode && char.isLetter()) {
                     val value = if (char in listOf('T', 'D', 'N', 'S', 'R')) char else char.lowercaseChar()
                     pendingRoman += value
-                    currentInputConnection?.setComposingText(BanglaTransliterator.convert(pendingRoman), 1)
+                    currentInputConnection?.setComposingText(transliterator.convert(pendingRoman), 1)
                 } else {
                     if (bengaliMode) finishComposition()
                     val value = if (caps && char.isLetter()) char.uppercaseChar().toString() else char.toString()
@@ -112,7 +118,7 @@ class KeySathiImeService : InputMethodService() {
     private fun deleteBack() {
         if (bengaliMode && pendingRoman.isNotEmpty()) {
             pendingRoman = pendingRoman.dropLast(1)
-            currentInputConnection?.setComposingText(BanglaTransliterator.convert(pendingRoman), 1)
+            currentInputConnection?.setComposingText(transliterator.convert(pendingRoman), 1)
             if (pendingRoman.isEmpty()) currentInputConnection?.finishComposingText()
         } else {
             currentInputConnection?.deleteSurroundingText(1, 0)
