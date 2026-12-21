@@ -20,11 +20,13 @@
 - [ ] Add native IME tests/manual verification on real Android devices; no sensitive-field text collection.
 
 ## Batch 3 — AI Key Hub integration
-- [ ] Inspect and use the existing `ai_key_hub/client_dart` contract; register the app in the Hub and configure runtime app credentials outside source control.
-- [ ] Implement reply, rewrite, grammar, translate and tone actions with editable result preview, insert/undo, loading/error/retry states.
-- [ ] Require a deliberate user action before sending text; send only the minimum requested text, redact sensitive fields, and never retain raw keystrokes.
-- [ ] Define per-app quotas, rate limits, model fallback, and offline/basic typing behavior.
-- [ ] Add mocked tests for AI states plus integration verification against a configured test Hub app.
+- [x] Use the documented native `/functions/v1/ai-chat` contract (same Hub endpoint as the Dart SDK) for the Android IME.
+- [x] Add an Android Keystore-encrypted Hub credential screen; never save the provider API key in the app.
+- [x] Wire Reply, Rewrite, Fix, and English↔Bangla Translate with explicit actions, result preview, Insert/Discard, and loading/error feedback.
+- [x] Send only requested text, disable AI in password fields, and set `cache: false` for user text.
+- [ ] Revoke the app token exposed in chat; configure a newly rotated app token in KeySathi Settings and validate a live request.
+- [ ] Add native Android build/device tests and integration verification against the registered `keysathi` Hub app.
+- [ ] Review Hub per-app quotas/rate limits and refine safe retry behavior.
 
 ## Batch 4 — release quality
 - [ ] Add accessibility semantics, localization (English/Bangla), privacy policy, data-safety disclosures, and support links.

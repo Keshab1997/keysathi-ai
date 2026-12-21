@@ -13,7 +13,7 @@
 
 ## Current preview
 
-The app home has a polished dark-green/mint brand direction, keyboard mock, four AI action chips, privacy note, setup checklist, settings sheet, and navigation placeholders. On Android, the setup flow opens system input-method settings and the native keyboard picker, then reads the OS-reported enabled/selected state. The Android IME accepts basic English QWERTY key taps and uses an offline Avro-compatible rule asset for Bangla phonetic composition. The asset passes 412 upstream reference vectors in local validation; native Android compilation and device-level matching still need verification. This does not copy Gboard source, assets, branding, prediction models, or proprietary behavior. Its AI toolbar is intentionally a non-networking placeholder.
+The app home has a polished dark-green/mint brand direction, keyboard mock, four AI action chips, privacy note, setup checklist, settings sheet, and navigation placeholders. On Android, the setup flow opens system input-method settings and the native keyboard picker, then reads the OS-reported enabled/selected state. The Android IME accepts basic English QWERTY key taps, uses an offline Avro-compatible rule asset for Bangla phonetic composition, and now has Reply/Rewrite/Fix/Translate actions routed to AI Key Hub with a review-before-insert result strip. The Hub app token is saved encrypted with Android Keystore; provider keys stay in the Hub. The Avro asset passes 412 upstream reference vectors in local validation. Native Android compilation/device-level verification and a live Hub call with a rotated app token are still pending. This does not copy Gboard source, assets, branding, prediction models, or proprietary behavior.
 
 ## Run locally
 

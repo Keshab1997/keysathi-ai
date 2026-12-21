@@ -34,6 +34,35 @@ class MainActivity : FlutterActivity() {
                         ) == serviceId
                         result.success(mapOf("enabled" to enabled, "selected" to selected))
                     }
+                    "hubConfigStatus" -> {
+                        val config = HubCredentialStore.read(this)
+                        result.success(
+                            mapOf(
+                                "configured" to (config != null),
+                                "hubUrl" to (config?.hubUrl ?: ""),
+                                "appId" to (config?.appId ?: ""),
+                            ),
+                        )
+                    }
+                    "saveHubConfig" -> {
+                        try {
+                            HubCredentialStore.save(
+                                this,
+                                call.argument<String>("hubUrl").orEmpty(),
+                                call.argument<String>("appId").orEmpty(),
+                                call.argument<String>("appToken").orEmpty(),
+                            )
+                            result.success(true)
+                        } catch (error: IllegalArgumentException) {
+                            result.error("INVALID_HUB_CONFIG", error.message, null)
+                        } catch (_: Exception) {
+                            result.error("HUB_CONFIG_SAVE_FAILED", "Could not securely save Hub credentials.", null)
+                        }
+                    }
+                    "clearHubConfig" -> {
+                        HubCredentialStore.clear(this)
+                        result.success(true)
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -1,9 +1,11 @@
 package com.keshab1997.keysathi_ai
 
+import android.content.ClipboardManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -11,20 +13,43 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 
-/** Lightweight first-pass Android IME. AI actions are wired in a later milestone. */
+/** Native Android keyboard. AI requests are explicit, review-first, and never logged. */
 class KeySathiImeService : InputMethodService() {
     private var caps = false
     private var symbols = false
     private var bengaliMode = false
     private var pendingRoman = ""
+    private var pendingResult: PendingResult? = null
+    private var requestInProgress = false
+    private var destroyed = false
     private lateinit var transliterator: BanglaTransliterator
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val ink = Color.rgb(24, 38, 32)
     private val page = Color.rgb(237, 241, 235)
+
+    private data class PendingResult(
+        val action: String,
+        val text: String,
+        val selectedSource: String,
+        val beforeSnapshot: String,
+    )
 
     override fun onCreate() {
         super.onCreate()
         transliterator = BanglaTransliterator.load(this)
+    }
+
+    override fun onDestroy() {
+        destroyed = true
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
@@ -36,19 +61,30 @@ class KeySathiImeService : InputMethodService() {
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), 0, dp(5), dp(5))
+            setPadding(dp(4), 0, dp(4), dp(5))
         }
         val brand = TextView(this).apply {
-            text = "✦  KeySathi AI"
-            textSize = 13f
+            text = "✦ KeySathi"
+            textSize = 12f
             setTextColor(ink)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(38), 1f))
-        toolbar.addView(toolButton("Reply") { performAiAction("Reply") })
-        toolbar.addView(toolButton("Rewrite") { performAiAction("Rewrite") })
+        listOf("Reply", "Rewrite", "Fix", "Translate").forEach { action ->
+            toolbar.addView(toolButton(action) { performAiAction(action) })
+        }
         root.addView(toolbar)
+
+        pendingResult?.let { result -> root.addView(resultPreview(result)) }
+        if (requestInProgress) {
+            root.addView(TextView(this).apply {
+                text = "✦  Preparing a suggestion…"
+                textSize = 11f
+                setTextColor(ink)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            })
+        }
 
         val rows = if (symbols) listOf("1234567890", "@#\$%&*-+", "()!?:;'")
         else listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫")
@@ -67,7 +103,11 @@ class KeySathiImeService : InputMethodService() {
             }
             root.addView(line)
         }
-        val bottom = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+
+        val bottom = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
         val languageLabel = if (bengaliMode) "বাংলা" else "EN · BN"
         listOf("?123", "☻", languageLabel, "space", "↵").forEach { label ->
             val weight = when (label) {
@@ -94,6 +134,166 @@ class KeySathiImeService : InputMethodService() {
         }
         root.addView(bottom)
         return root
+    }
+
+    private fun resultPreview(result: PendingResult): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(5), dp(5), dp(6))
+        background = rounded(Color.WHITE, 14)
+        val suggestion = TextView(this@KeySathiImeService).apply {
+            text = result.text
+            textSize = 12f
+            setTextColor(ink)
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addView(suggestion, LinearLayout.LayoutParams(0, dp(44), 1f))
+        addView(toolButton("Insert") { insertSuggestion(result) })
+        addView(toolButton("×") {
+            pendingResult = null
+            setInputView(onCreateInputView())
+        })
+    }
+
+    private fun performAiAction(action: String) {
+        if (isSensitiveField()) {
+            toast("AI is disabled in password and secure fields")
+            return
+        }
+        val connection = currentInputConnection ?: return
+        val selected = connection.getSelectedText(0)?.toString().orEmpty()
+        val before = connection.getTextBeforeCursor(1600, 0)?.toString().orEmpty()
+        val clipboard = if (action == "Reply" && selected.isBlank() && before.isBlank()) {
+            clipboardText()
+        } else ""
+        val source = when (action) {
+            "Reply" -> selected.ifBlank { clipboard.ifBlank { before } }
+            else -> selected.ifBlank { before }
+        }.trim()
+        if (source.isBlank()) {
+            toast(if (action == "Reply") "Copy a message first, then tap Reply" else "Type or select a draft first")
+            return
+        }
+        val config = HubCredentialStore.read(this)
+        if (config == null) {
+            toast("Connect AI Key Hub in KeySathi settings first")
+            return
+        }
+        val snapshot = PendingResult(action, "", selected, before)
+        requestInProgress = true
+        pendingResult = null
+        setInputView(onCreateInputView())
+        executor.execute {
+            try {
+                val generated = requestHub(config, action, source)
+                mainHandler.post {
+                    if (!destroyed) {
+                        requestInProgress = false
+                        pendingResult = snapshot.copy(text = generated)
+                        setInputView(onCreateInputView())
+                    }
+                }
+            } catch (_: Exception) {
+                mainHandler.post {
+                    if (!destroyed) {
+                        requestInProgress = false
+                        pendingResult = null
+                        setInputView(onCreateInputView())
+                        toast("AI request failed. Check Hub connection and try again.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestHub(config: HubCredentialStore.Config, action: String, source: String): String {
+        val systemPrompt = when (action) {
+            "Reply" -> "Write one concise, natural reply to the supplied message. Do not invent facts. Return only the reply."
+            "Rewrite" -> "Rewrite the draft to sound clear and natural while preserving meaning. Return only the rewritten text."
+            "Fix" -> "Correct spelling, grammar, and punctuation while preserving the author's voice. Return only the corrected text."
+            "Translate" -> "Translate naturally between English and Bengali, choosing the other language from the source. Preserve meaning and tone. Return only the translation."
+            else -> "Help improve this text. Return only the result."
+        }
+        val messages = JSONArray()
+            .put(JSONObject().put("role", "system").put("content", systemPrompt))
+            .put(JSONObject().put("role", "user").put("content", source))
+        val body = JSONObject()
+            .put("messages", messages)
+            .put("feature", "keysathi_${action.lowercase()}")
+            .put("tier", "fast")
+            .put("max_tokens", 320)
+            .put("temperature", 0.25)
+            .put("eco", true)
+            .put("cache", false)
+        val endpoint = URL("${config.hubUrl.trimEnd('/')}/functions/v1/ai-chat")
+        val connection = endpoint.openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 12_000
+            connection.readTimeout = 35_000
+            connection.doOutput = true
+            connection.useCaches = false
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("x-app-id", config.appId)
+            connection.setRequestProperty("x-app-token", config.appToken)
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val responseText = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val response = runCatching { JSONObject(responseText) }.getOrNull()
+            if (status !in 200..299) {
+                val message = response?.optJSONObject("error")?.optString("message").orEmpty()
+                throw IllegalStateException(message.ifBlank { "Hub returned HTTP $status" })
+            }
+            return response?.optString("text")?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw IllegalStateException("Hub returned an empty response")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun insertSuggestion(result: PendingResult) {
+        val connection = currentInputConnection ?: return
+        finishComposition()
+        val selectedNow = connection.getSelectedText(0)?.toString().orEmpty()
+        val beforeNow = connection.getTextBeforeCursor(result.beforeSnapshot.length, 0)?.toString().orEmpty()
+        val mayReplaceSelection = result.action != "Reply" &&
+            result.selectedSource.isNotEmpty() && selectedNow == result.selectedSource
+        val mayReplaceDraft = result.action != "Reply" &&
+            result.selectedSource.isEmpty() && result.beforeSnapshot.isNotEmpty() &&
+            beforeNow == result.beforeSnapshot
+        when {
+            mayReplaceSelection -> connection.commitText(result.text, 1)
+            mayReplaceDraft -> {
+                connection.deleteSurroundingText(result.beforeSnapshot.length, 0)
+                connection.commitText(result.text, 1)
+            }
+            else -> connection.commitText(result.text, 1)
+        }
+        pendingResult = null
+        setInputView(onCreateInputView())
+    }
+
+    private fun isSensitiveField(): Boolean {
+        val inputType = currentInputEditorInfo?.inputType ?: return false
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return (inputClass == InputType.TYPE_CLASS_TEXT && variation in setOf(
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+        )) || (inputClass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+    }
+
+    private fun clipboardText(): String = try {
+        val manager = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        if (!manager.hasPrimaryClip()) "" else manager.primaryClip
+            ?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+    } catch (_: Exception) {
+        ""
     }
 
     private fun handleKey(char: Char) {
@@ -140,25 +340,14 @@ class KeySathiImeService : InputMethodService() {
         } else currentInputConnection?.commitText("\n", 1)
     }
 
-    private fun performAiAction(action: String) {
-        // Safe preview behavior: never transmit typed text until the hub integration
-        // milestone adds explicit consent and the user has configured their app token.
-        val before = currentInputConnection?.getTextBeforeCursor(500, 0)?.toString().orEmpty()
-        if (before.isBlank()) {
-            Toast.makeText(this, "Type a draft first, then try $action", Toast.LENGTH_SHORT).show()
-            return
-        }
-        Toast.makeText(this, "$action AI · Hub setup coming next", Toast.LENGTH_SHORT).show()
-    }
-
     private fun toolButton(label: String, onClick: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = 10f
+        textSize = 9f
         typeface = Typeface.DEFAULT_BOLD
         setTextColor(ink)
         gravity = Gravity.CENTER
-        background = rounded(Color.WHITE, 16)
-        setPadding(dp(10), 0, dp(10), 0)
+        background = rounded(Color.WHITE, 15)
+        setPadding(dp(5), 0, dp(5), 0)
         setOnClickListener { onClick() }
     }
 
@@ -181,5 +370,6 @@ class KeySathiImeService : InputMethodService() {
         cornerRadius = dp(radius).toFloat()
     }
 
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }

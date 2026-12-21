@@ -459,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _showSettings(BuildContext context) => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (context) => const SafeArea(
+    builder: (context) => SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(24, 4, 24, 28),
         child: Column(
@@ -477,9 +477,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               subtitle: Text('English · বাংলা'),
             ),
             ListTile(
+              leading: const Icon(Icons.auto_awesome),
+              title: const Text('Connect AI Key Hub'),
+              subtitle: const Text(
+                'Store a revocable app token on this device',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).pop();
+                Navigator.of(this.context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const HubSettingsScreen(),
+                  ),
+                );
+              },
+            ),
+            const ListTile(
               leading: Icon(Icons.privacy_tip_outlined),
               title: Text('Privacy & AI'),
-              subtitle: Text('Choose what text AI can process'),
+              subtitle: Text('AI runs only after you tap an action'),
             ),
           ],
         ),
@@ -493,6 +509,197 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           content: Text('Coming soon — this is an early preview.'),
         ),
       );
+}
+
+class HubSettingsScreen extends StatefulWidget {
+  const HubSettingsScreen({super.key});
+
+  @override
+  State<HubSettingsScreen> createState() => _HubSettingsScreenState();
+}
+
+class _HubSettingsScreenState extends State<HubSettingsScreen> {
+  static const _channel = MethodChannel('com.keshab1997.keysathi_ai/keyboard');
+  final _hubUrl = TextEditingController(
+    text: 'https://ai-key-hub-pi.vercel.app',
+  );
+  final _appId = TextEditingController(text: 'keysathi');
+  final _appToken = TextEditingController();
+  bool _configured = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStatus();
+  }
+
+  @override
+  void dispose() {
+    _hubUrl.dispose();
+    _appId.dispose();
+    _appToken.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final status = await _channel.invokeMapMethod<String, dynamic>(
+        'hubConfigStatus',
+      );
+      if (!mounted || status == null) return;
+      setState(() {
+        _configured = status['configured'] == true;
+        if (_configured) {
+          _hubUrl.text = status['hubUrl'] as String? ?? _hubUrl.text;
+          _appId.text = status['appId'] as String? ?? _appId.text;
+        }
+      });
+    } on PlatformException {
+      _showMessage('Could not read the secure Hub configuration.');
+    } on MissingPluginException {
+      // The browser preview has no Android Keystore bridge.
+    }
+  }
+
+  Future<void> _save() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _showMessage('Secure Hub setup is available in the Android app.');
+      return;
+    }
+    if (_hubUrl.text.trim().isEmpty ||
+        _appId.text.trim().isEmpty ||
+        _appToken.text.trim().isEmpty) {
+      _showMessage('Enter the Hub URL, app ID and a newly rotated app token.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _channel.invokeMethod<void>('saveHubConfig', {
+        'hubUrl': _hubUrl.text.trim(),
+        'appId': _appId.text.trim(),
+        'appToken': _appToken.text.trim(),
+      });
+      if (!mounted) return;
+      _appToken.clear();
+      setState(() => _configured = true);
+      _showMessage(
+        'Saved encrypted on this device. The token is not shown again.',
+      );
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Could not save Hub configuration.');
+    } on MissingPluginException {
+      _showMessage('Android secure storage is unavailable in this preview.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _clear() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _showMessage('Secure Hub setup is available in the Android app.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _channel.invokeMethod<void>('clearHubConfig');
+      if (!mounted) return;
+      _appToken.clear();
+      setState(() => _configured = false);
+      _showMessage('Hub credentials removed from this device.');
+    } on PlatformException {
+      _showMessage('Could not clear Hub configuration.');
+    } on MissingPluginException {
+      _showMessage('Android secure storage is unavailable in this preview.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('AI Key Hub')),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF2E4),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Text(
+            'Provider API keys stay in your AI Key Hub vault. KeySathi sends text only after you tap an AI action. The app token is encrypted with Android Keystore on this device.',
+            style: TextStyle(color: Color(0xFF3E5E41), height: 1.45),
+          ),
+        ),
+        const SizedBox(height: 19),
+        TextField(
+          controller: _hubUrl,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Hub URL',
+            hintText: 'https://your-hub.example',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          controller: _appId,
+          decoration: const InputDecoration(
+            labelText: 'Connected App ID',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 13),
+        TextField(
+          controller: _appToken,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(
+            labelText: _configured ? 'Replace app token' : 'New app token',
+            hintText: 'Paste a freshly rotated Hub app token',
+            border: const OutlineInputBorder(),
+            helperText: _configured
+                ? 'A token is already saved; leave blank unless replacing it.'
+                : 'Create this credential in AI Key Hub → Connected Apps.',
+          ),
+        ),
+        const SizedBox(height: 17),
+        FilledButton.icon(
+          onPressed: _busy ? null : _save,
+          icon: _busy
+              ? const SizedBox.square(
+                  dimension: 17,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.lock_outline_rounded),
+          label: Text(_configured ? 'Replace & save token' : 'Save securely'),
+        ),
+        if (_configured) ...[
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _busy ? null : _clear,
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Remove Hub credentials'),
+          ),
+        ],
+        const SizedBox(height: 14),
+        const Text(
+          'Security note: never put a provider key in this screen. Rotate any app token shared in chat before using it here. A client app token is revocable and quota-limited, but may still be extracted from a compromised device.',
+          style: TextStyle(color: muted, fontSize: 12, height: 1.45),
+        ),
+      ],
+    ),
+  );
 }
 
 class _KeyboardPreview extends StatelessWidget {

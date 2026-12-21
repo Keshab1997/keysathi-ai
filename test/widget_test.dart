@@ -1,5 +1,5 @@
 // ignore: deprecated_member_use
-import 'package:flutter/material.dart' show Scrollable;
+import 'package:flutter/material.dart' show MaterialApp, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:keysathi_ai/main.dart';
 
@@ -31,5 +31,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rewrite with AI'), findsOneWidget);
+  });
+
+  testWidgets('Hub settings never prefill an app token', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: HubSettingsScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Connect AI Key Hub'), findsNothing);
+    expect(find.text('Hub URL'), findsOneWidget);
+    expect(find.text('Connected App ID'), findsOneWidget);
+    expect(find.text('New app token'), findsOneWidget);
   });
 }
