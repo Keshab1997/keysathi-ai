@@ -23,6 +23,8 @@ import java.util.concurrent.Executors
 class KeySathiImeService : InputMethodService() {
     private var caps = false
     private var symbols = false
+    private var numberRow = true
+    private var emojiPanel = false
     private var bengaliMode = false
     private var pendingRoman = ""
     private var pendingResult: PendingResult? = null
@@ -33,6 +35,15 @@ class KeySathiImeService : InputMethodService() {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val ink = Color.rgb(24, 38, 32)
     private val page = Color.rgb(237, 241, 235)
+    private val COMMON_WORDS = listOf(
+        "about", "after", "again", "also", "always", "and", "are", "because", "before", "best",
+        "can", "come", "could", "day", "dear", "do", "don’t", "for", "from", "get", "good",
+        "hello", "help", "here", "how", "have", "i", "is", "just", "know", "like", "love",
+        "make", "message", "more", "my", "need", "nice", "not", "now", "of", "on", "one",
+        "please", "really", "see", "should", "some", "thank", "thanks", "that", "the", "there",
+        "this", "time", "today", "was", "we", "welcome", "what", "when", "will", "with", "would",
+        "you", "your",
+    )
 
     private data class PendingResult(
         val action: String,
@@ -61,14 +72,16 @@ class KeySathiImeService : InputMethodService() {
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(4), dp(5))
+            setPadding(dp(4), 0, dp(4), dp(4))
         }
+        toolbar.addView(toolButton("☰") { showTools() })
         val brand = TextView(this).apply {
-            text = "✦ KeySathi"
+            text = if (bengaliMode) "বাংলা · KeySathi" else "✦ KeySathi"
             textSize = 12f
             setTextColor(ink)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(7), 0, dp(5), 0)
         }
         toolbar.addView(brand, LinearLayout.LayoutParams(0, dp(38), 1f))
         listOf("Reply", "Rewrite", "Fix", "Translate").forEach { action ->
@@ -76,6 +89,7 @@ class KeySathiImeService : InputMethodService() {
         }
         root.addView(toolbar)
 
+        if (!emojiPanel) root.addView(candidateStrip()) else root.addView(emojiStrip())
         pendingResult?.let { result -> root.addView(resultPreview(result)) }
         if (requestInProgress) {
             root.addView(TextView(this).apply {
@@ -86,8 +100,11 @@ class KeySathiImeService : InputMethodService() {
             })
         }
 
-        val rows = if (symbols) listOf("1234567890", "@#\$%&*-+", "()!?:;'")
-        else listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫")
+        val rows = if (emojiPanel) emptyList() else if (symbols) {
+            listOf("1234567890", "@#\$%&*-+", "()!?:;'")
+        } else if (numberRow) {
+            listOf("1234567890", "qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫")
+        } else listOf("qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫")
         rows.forEach { row ->
             val line = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
@@ -109,7 +126,7 @@ class KeySathiImeService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
         }
         val languageLabel = if (bengaliMode) "বাংলা" else "EN · BN"
-        listOf("?123", "☻", languageLabel, "space", "↵").forEach { label ->
+        listOf(if (symbols) "ABC" else "?123", if (emojiPanel) "ABC" else "☻", languageLabel, "space", "↵").forEach { label ->
             val weight = when (label) {
                 "space" -> 4f
                 languageLabel -> 1.5f
@@ -117,8 +134,17 @@ class KeySathiImeService : InputMethodService() {
             }
             bottom.addView(keyButton(label) {
                 when (label) {
-                    "?123" -> { symbols = !symbols; setInputView(onCreateInputView()) }
-                    "space" -> { finishComposition(); currentInputConnection?.commitText(" ", 1) }
+                    "?123" -> { symbols = true; emojiPanel = false; setInputView(onCreateInputView()) }
+                    "ABC" -> { symbols = false; emojiPanel = false; setInputView(onCreateInputView()) }
+                    "☻" -> { emojiPanel = true; symbols = false; setInputView(onCreateInputView()) }
+                    "space" -> {
+                        finishComposition()
+                        val before = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
+                        if (before == "  ") {
+                            currentInputConnection?.deleteSurroundingText(1, 0)
+                            currentInputConnection?.commitText(". ", 1)
+                        } else currentInputConnection?.commitText(" ", 1)
+                    }
                     "↵" -> sendEnter()
                     languageLabel -> {
                         finishComposition()
@@ -134,6 +160,90 @@ class KeySathiImeService : InputMethodService() {
         }
         root.addView(bottom)
         return root
+    }
+
+    private fun candidateStrip(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, dp(5), dp(4))
+        }
+        val before = currentInputConnection?.getTextBeforeCursor(48, 0)?.toString().orEmpty()
+        val prefix = before.takeLastWhile { it.isLetter() }
+        val candidates = if (prefix.length >= 2 && !bengaliMode) {
+            COMMON_WORDS.asSequence().filter { it.startsWith(prefix, ignoreCase = true) && !it.equals(prefix, true) }
+                .take(2).toList()
+        } else emptyList()
+        val options = candidates.ifEmpty { listOf("☰ Tools", if (numberRow) "123 ✓" else "123 +") }
+        options.forEach { option ->
+            val item = TextView(this).apply {
+                text = option
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ink)
+                setPadding(dp(12), 0, dp(12), 0)
+                setOnClickListener {
+                    if (option == "☰ Tools") showTools()
+                    else if (option.startsWith("123")) {
+                        numberRow = !numberRow
+                        setInputView(onCreateInputView())
+                    } else replaceCurrentWord(prefix, option)
+                }
+            }
+            row.addView(item, LinearLayout.LayoutParams(0, dp(34), 1f))
+        }
+        if (candidates.isNotEmpty()) {
+            val typed = TextView(this).apply {
+                text = prefix
+                textSize = 12f
+                gravity = Gravity.CENTER
+                setTextColor(ink)
+                setTypeface(typeface, Typeface.BOLD)
+            }
+            row.addView(typed, 0, LinearLayout.LayoutParams(0, dp(34), 1f))
+        }
+        return row
+    }
+
+    private fun replaceCurrentWord(prefix: String, candidate: String) {
+        val connection = currentInputConnection ?: return
+        if (prefix.isEmpty()) return
+        connection.deleteSurroundingText(prefix.length, 0)
+        connection.commitText(candidate, 1)
+        if (bengaliMode) pendingRoman = ""
+        setInputView(onCreateInputView())
+    }
+
+    private fun emojiStrip(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(0, 0, 0, dp(5))
+        listOf("😀", "😂", "🥰", "👍", "🙏", "❤️", "🎉", "😊").forEach { emoji ->
+            addView(toolButton(emoji) {
+                currentInputConnection?.commitText(emoji, 1)
+            }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        }
+    }
+
+    private fun showTools() {
+        val options = arrayOf(
+            if (numberRow) "Hide number row" else "Show number row",
+            "Emoji & symbols",
+            "Reply with AI",
+            "Rewrite with AI",
+            "Fix text with AI",
+            "Translate with AI",
+        )
+        android.app.AlertDialog.Builder(this)
+            .setTitle("KeySathi tools")
+            .setItems(options) { _, index ->
+                when (index) {
+                    0 -> { numberRow = !numberRow; setInputView(onCreateInputView()) }
+                    1 -> { emojiPanel = !emojiPanel; setInputView(onCreateInputView()) }
+                    else -> performAiAction(listOf("", "", "Reply", "Rewrite", "Fix", "Translate")[index])
+                }
+            }
+            .show()
     }
 
     private fun resultPreview(result: PendingResult): View = LinearLayout(this).apply {
