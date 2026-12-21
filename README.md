@@ -28,6 +28,18 @@ For web-based UI review only (does not represent the Android system keyboard):
 flutter run -d web-server --web-hostname 0.0.0.0 --web-port 4173
 ```
 
+## GitHub Actions
+
+The project uses the reusable workflows from [`flutter-builder`](https://github.com/Keshab1997/flutter-builder), pinned to `v1.19.2`:
+
+- **Flutter CI** — manual format, analyze, and tests; it does not build an APK.
+- **Manual Android Build** — manually choose an APK or AAB artifact.
+- **Publish Signed Android Release** — manual only; Play upload is opt-in and requires release secrets.
+- **Web Preview** — publishes branch previews to GitHub Pages on relevant pushes. One-time repository Pages configuration (`gh-pages` branch) is still needed; that setting has not been changed.
+- **UI Screenshots** and **Widget-test diagnostics** — optional manual checks from the Actions tab.
+
+No workflow has been run as part of setup. Keep signing credentials and any private dependency read token in GitHub Actions secrets, never in source control.
+
 ## Checks
 
 ```bash

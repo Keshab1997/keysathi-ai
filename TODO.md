@@ -5,6 +5,8 @@
 - [x] Establish product name, app shell, premium visual direction, and responsive home UI.
 - [x] Add basic Android `InputMethodService` registration and English QWERTY key entry.
 - [x] Add first-run keyboard setup checklist and privacy-first messaging.
+- [x] Install Flutter Builder workflows for manual CI, build/release, web preview, screenshots, and widget diagnostics (pinned to `v1.19.2`).
+- [ ] Configure GitHub Pages for public branch previews (requires repo Settings permission).
 - [ ] Review the name for Play Store/trademark clearance before release; name availability is not a guarantee of commercial success.
 
 ## Batch 2 — real keyboard experience
