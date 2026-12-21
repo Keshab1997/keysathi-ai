@@ -57,6 +57,17 @@ class KeySathiImeService : InputMethodService() {
         transliterator = BanglaTransliterator.load(this)
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        pendingRoman = ""
+        pendingResult = null
+        val inputType = attribute?.inputType ?: 0
+        val capsFlags = inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        caps = capsFlags != 0
+        emojiPanel = false
+        symbols = false
+    }
+
     override fun onDestroy() {
         destroyed = true
         executor.shutdownNow()
@@ -126,7 +137,7 @@ class KeySathiImeService : InputMethodService() {
             orientation = LinearLayout.HORIZONTAL
         }
         val languageLabel = if (bengaliMode) "বাংলা" else "EN · BN"
-        listOf(if (symbols) "ABC" else "?123", if (emojiPanel) "ABC" else "☻", languageLabel, "space", "↵").forEach { label ->
+        listOf(",", if (symbols) "ABC" else "?123", if (emojiPanel) "ABC" else "☻", languageLabel, "space", ".", "↵").forEach { label ->
             val weight = when (label) {
                 "space" -> 4f
                 languageLabel -> 1.5f
@@ -140,7 +151,7 @@ class KeySathiImeService : InputMethodService() {
                     "space" -> {
                         finishComposition()
                         val before = currentInputConnection?.getTextBeforeCursor(2, 0)?.toString().orEmpty()
-                        if (before == "  ") {
+                        if (before.length == 2 && before.last() == ' ' && !before.first().isWhitespace()) {
                             currentInputConnection?.deleteSurroundingText(1, 0)
                             currentInputConnection?.commitText(". ", 1)
                         } else currentInputConnection?.commitText(" ", 1)
@@ -151,6 +162,10 @@ class KeySathiImeService : InputMethodService() {
                         bengaliMode = !bengaliMode
                         caps = false
                         setInputView(onCreateInputView())
+                    }
+                    ",", "." -> {
+                        finishComposition()
+                        currentInputConnection?.commitText(label, 1)
                     }
                     else -> currentInputConnection?.commitText(label, 1)
                 }
@@ -229,6 +244,7 @@ class KeySathiImeService : InputMethodService() {
         val options = arrayOf(
             if (numberRow) "Hide number row" else "Show number row",
             "Emoji & symbols",
+            "Paste from clipboard",
             "Reply with AI",
             "Rewrite with AI",
             "Fix text with AI",
@@ -240,7 +256,12 @@ class KeySathiImeService : InputMethodService() {
                 when (index) {
                     0 -> { numberRow = !numberRow; setInputView(onCreateInputView()) }
                     1 -> { emojiPanel = !emojiPanel; setInputView(onCreateInputView()) }
-                    else -> performAiAction(listOf("", "", "Reply", "Rewrite", "Fix", "Translate")[index])
+                    2 -> {
+                        val clip = clipboardText()
+                        if (clip.isNotEmpty()) currentInputConnection?.commitText(clip, 1)
+                        else toast("Clipboard is empty")
+                    }
+                    else -> performAiAction(listOf("", "", "", "Reply", "Rewrite", "Fix", "Translate")[index])
                 }
             }
             .show()
@@ -473,6 +494,89 @@ class KeySathiImeService : InputMethodService() {
         stateListAnimator = null
         background = rounded(if (label == "space") Color.rgb(222, 229, 219) else Color.WHITE, 7)
         setOnClickListener { onClick() }
+        if (label == "space") {
+            var downX = 0f
+            setOnTouchListener { view, event ->
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val delta = event.x - downX
+                        if (kotlin.math.abs(delta) > dp(24)) {
+                            finishComposition()
+                            val direction = if (delta < 0) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+                            val count = (kotlin.math.abs(delta) / dp(24)).toInt().coerceIn(1, 12)
+                            repeat(count) {
+                                currentInputConnection?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, direction))
+                                currentInputConnection?.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, direction))
+                            }
+                        } else {
+                            view.performClick()
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> true
+                    else -> true
+                }
+            }
+        }
+        val variants = keyVariants(label)
+        if (variants.isNotEmpty()) {
+            setOnLongClickListener {
+                showKeyVariants(this, variants)
+                true
+            }
+        }
+    }
+
+    private fun keyVariants(label: String): List<String> {
+        if (label.length != 1) return emptyList()
+        return when (label.lowercase()) {
+            "a" -> listOf("á", "à", "ä", "â", "ã", "å", "ā")
+            "e" -> listOf("é", "è", "ë", "ê", "ē")
+            "i" -> listOf("í", "ì", "ï", "î", "ī")
+            "o" -> listOf("ó", "ò", "ö", "ô", "õ", "ø")
+            "u" -> listOf("ú", "ù", "ü", "û", "ū")
+            "n" -> listOf("ñ")
+            "c" -> listOf("ç")
+            "s" -> listOf("ß", "ś", "š")
+            "." -> listOf("…", "?", "!", "।")
+            "," -> listOf(";", ":", "—", "–")
+            else -> emptyList()
+        }.map { if (label.first().isUpperCase()) it.uppercase() else it }
+    }
+
+    private fun showKeyVariants(anchor: View, variants: List<String>) {
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(5), dp(4), dp(5), dp(4))
+            setBackgroundColor(Color.WHITE)
+        }
+        val popup = android.widget.PopupWindow(
+            strip,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            dp(48),
+            true,
+        ).apply { elevation = dp(8).toFloat() }
+        variants.forEach { variant ->
+            strip.addView(TextView(this).apply {
+                text = variant
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(ink)
+                setPadding(dp(9), 0, dp(9), 0)
+                setOnClickListener {
+                    finishComposition()
+                    currentInputConnection?.commitText(variant, 1)
+                    popup.dismiss()
+                }
+            }, LinearLayout.LayoutParams(dp(48), -1))
+        }
+        popup.contentView = strip
+        popup.width = LinearLayout.LayoutParams.WRAP_CONTENT
+        popup.showAsDropDown(anchor, 0, -dp(60))
     }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {

@@ -10,7 +10,9 @@
 - [ ] Review the name for Play Store/trademark clearance before release; name availability is not a guarantee of commercial success.
 
 ## Batch 2 — real keyboard experience
-- [ ] Implement robust QWERTY layouts, symbols/numbers, shift, delete, enter/action keys, haptics, cursor control, and keyboard switching.
+- [x] Implement usable QWERTY/symbol layouts, number-row toggle, shift, delete, editor-action enter, punctuation/space keys, quick actions, and spacebar cursor control.
+- [x] Add emoji quick insert, explicit clipboard paste, long-press accented-character/punctuation variants, and a lightweight local completion strip.
+- [ ] Add predictive multilingual dictionary, swipe typing, voice typing (with explicit mic permission UX), and configurable themes/haptics.
 - [x] Build onboarding that opens Android's input-method settings, shows the Android keyboard picker, and verifies selected/enabled state (never claim activation without OS confirmation).
 - [x] Choose Bangla phonetic transliteration as the first input mode (Keshab's choice).
 - [x] Replace the starter transliterator with an offline Avro-rule parser and keep MPL-1.1 notices/source obligations.
