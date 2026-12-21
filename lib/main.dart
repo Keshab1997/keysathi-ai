@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 // Flutter 3.50's bundled Material library has an upstream deprecation annotation,
 // but its suggested `material_ui` package is not included in this SDK yet.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() => runApp(const KeySathiApp());
 
@@ -33,9 +35,91 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  static const _keyboardChannel = MethodChannel(
+    'com.keshab1997.keysathi_ai/keyboard',
+  );
   int selectedAction = 0;
+  bool keyboardEnabled = false;
+  bool keyboardSelected = false;
   final actions = const ['Reply', 'Rewrite', 'Fix', 'Translate'];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshKeyboardStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshKeyboardStatus();
+  }
+
+  Future<void> _refreshKeyboardStatus() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      final status = await _keyboardChannel.invokeMapMethod<String, bool>(
+        'status',
+      );
+      if (!mounted || status == null) return;
+      setState(() {
+        keyboardEnabled = status['enabled'] ?? false;
+        keyboardSelected = status['selected'] ?? false;
+      });
+    } on PlatformException {
+      // Keep the setup checklist safely incomplete if Android cannot report state.
+    } on MissingPluginException {
+      // Web preview and tests do not provide the Android keyboard channel.
+    }
+  }
+
+  Future<void> _openKeyboardSettings() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _showSetupPreviewMessage();
+      return;
+    }
+    try {
+      await _keyboardChannel.invokeMethod<void>('openSettings');
+    } on PlatformException {
+      _showSetupPreviewMessage();
+    } on MissingPluginException {
+      _showSetupPreviewMessage();
+    }
+  }
+
+  Future<void> _chooseKeyboard() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      _showSetupPreviewMessage();
+      return;
+    }
+    await _refreshKeyboardStatus();
+    if (!keyboardEnabled) {
+      await _openKeyboardSettings();
+      return;
+    }
+    try {
+      await _keyboardChannel.invokeMethod<void>('showPicker');
+    } on PlatformException {
+      _showSetupPreviewMessage();
+    } on MissingPluginException {
+      _showSetupPreviewMessage();
+    }
+  }
+
+  void _showSetupPreviewMessage() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Keyboard setup is available in the Android app.'),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -254,11 +338,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       const SizedBox(width: 11),
-                      const Expanded(
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            const Text(
                               'Your keyboard, ready when you are',
                               style: TextStyle(
                                 color: ink,
@@ -268,16 +352,22 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             SizedBox(height: 3),
                             Text(
-                              'Two quick steps to turn on KeySathi',
+                              keyboardSelected
+                                  ? 'KeySathi is your current keyboard'
+                                  : 'Two quick steps to turn on KeySathi',
                               style: TextStyle(color: muted, fontSize: 11),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(
-                        Icons.arrow_forward_ios_rounded,
+                      Icon(
+                        keyboardSelected
+                            ? Icons.check_circle_rounded
+                            : Icons.arrow_forward_ios_rounded,
                         size: 16,
-                        color: muted,
+                        color: keyboardSelected
+                            ? const Color(0xFF54964D)
+                            : muted,
                       ),
                     ],
                   ),
@@ -285,15 +375,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   _SetupStep(
                     number: '1',
                     title: 'Enable KeySathi keyboard',
-                    done: false,
-                    onTap: () => _showEnableDialog(),
+                    done: keyboardEnabled,
+                    onTap: _openKeyboardSettings,
                   ),
                   const SizedBox(height: 8),
                   _SetupStep(
                     number: '2',
                     title: 'Choose it as your default',
-                    done: false,
-                    onTap: () => _showEnableDialog(),
+                    done: keyboardSelected,
+                    onTap: _chooseKeyboard,
                   ),
                 ],
               ),
@@ -365,22 +455,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  void _showEnableDialog() => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Keyboard setup preview'),
-      content: const Text(
-        'The finished setup flow will open Android keyboard settings, where you can enable KeySathi and choose it as your keyboard. This early preview does not change device settings yet.',
-      ),
-      actions: [
-        FilledButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Understood'),
-        ),
-      ],
-    ),
-  );
 
   void _showSettings(BuildContext context) => showModalBottomSheet<void>(
     context: context,
