@@ -1,0 +1,633 @@
+// Flutter 3.50's bundled Material library has an upstream deprecation annotation,
+// but its suggested `material_ui` package is not included in this SDK yet.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+void main() => runApp(const KeySathiApp());
+
+const ink = Color(0xFF10211C);
+const muted = Color(0xFF75817B);
+const mint = Color(0xFFB8F36B);
+const canvas = Color(0xFFF5F7F2);
+
+class KeySathiApp extends StatelessWidget {
+  const KeySathiApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'KeySathi AI',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      scaffoldBackgroundColor: canvas,
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3E755B)),
+      fontFamily: 'Roboto',
+    ),
+    home: const HomeScreen(),
+  );
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int selectedAction = 0;
+  final actions = const ['Reply', 'Rewrite', 'Fix', 'Translate'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 32),
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: ink,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(
+                    Icons.keyboard_alt_rounded,
+                    color: mint,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'KeySathi',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                        color: ink,
+                        letterSpacing: -.5,
+                      ),
+                    ),
+                    Text(
+                      'AI KEYBOARD',
+                      style: TextStyle(
+                        fontSize: 9,
+                        letterSpacing: 2.1,
+                        fontWeight: FontWeight.w700,
+                        color: muted,
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                IconButton.filledTonal(
+                  tooltip: 'Settings',
+                  onPressed: () => _showSettings(context),
+                  icon: const Icon(Icons.tune_rounded),
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: ink,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 25),
+            Container(
+              padding: const EdgeInsets.all(23),
+              decoration: BoxDecoration(
+                color: ink,
+                borderRadius: BorderRadius.circular(28),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFF18352B), Color(0xFF0C1916)],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: ink.withValues(alpha: .14),
+                    blurRadius: 28,
+                    offset: const Offset(0, 14),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: mint.withValues(alpha: .13),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.auto_awesome, size: 13, color: mint),
+                            SizedBox(width: 5),
+                            Text(
+                              'YOUR AI WRITING SIDEKICK',
+                              style: TextStyle(
+                                color: mint,
+                                fontSize: 9,
+                                letterSpacing: 1.1,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      const Icon(Icons.circle, size: 8, color: mint),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'READY',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 9,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 23),
+                  const Text(
+                    'Your words.\nA little more you.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 31,
+                      height: 1.08,
+                      letterSpacing: -1.1,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 11),
+                  const Text(
+                    'Write naturally. Let AI help with the hard part.',
+                    style: TextStyle(
+                      color: Colors.white60,
+                      fontSize: 13,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 23),
+                  _KeyboardPreview(action: actions[selectedAction]),
+                ],
+              ),
+            ),
+            const SizedBox(height: 25),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Made for the moment',
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.4,
+                    ),
+                  ),
+                ),
+                Text(
+                  '4 QUICK TOOLS',
+                  style: TextStyle(
+                    color: muted.withValues(alpha: .85),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 13),
+            Wrap(
+              spacing: 9,
+              runSpacing: 9,
+              children: List.generate(
+                actions.length,
+                (i) => _ActionChip(
+                  label: actions[i],
+                  icon: [
+                    Icons.reply_rounded,
+                    Icons.auto_fix_high_rounded,
+                    Icons.spellcheck_rounded,
+                    Icons.translate_rounded,
+                  ][i],
+                  selected: selectedAction == i,
+                  onTap: () => setState(() => selectedAction = i),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: const Color(0xFFE9EDE6)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F5E9),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.keyboard_rounded,
+                          color: Color(0xFF47684C),
+                          size: 19,
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Your keyboard, ready when you are',
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            SizedBox(height: 3),
+                            Text(
+                              'Two quick steps to turn on KeySathi',
+                              style: TextStyle(color: muted, fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.arrow_forward_ios_rounded,
+                        size: 16,
+                        color: muted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  _SetupStep(
+                    number: '1',
+                    title: 'Enable KeySathi keyboard',
+                    done: false,
+                    onTap: () => _showEnableDialog(),
+                  ),
+                  const SizedBox(height: 8),
+                  _SetupStep(
+                    number: '2',
+                    title: 'Choose it as your default',
+                    done: false,
+                    onTap: () => _showEnableDialog(),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 15),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF2E4),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.shield_outlined,
+                    color: Color(0xFF4D754B),
+                    size: 17,
+                  ),
+                  SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      'Your typing stays yours. AI only sees text when you choose an AI action.',
+                      style: TextStyle(
+                        color: Color(0xFF486246),
+                        height: 1.35,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Center(
+              child: Text(
+                'BUILT FOR BETTER CONVERSATIONS  ·  BETA',
+                style: TextStyle(
+                  color: muted.withValues(alpha: .8),
+                  fontSize: 8,
+                  letterSpacing: 1.15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        height: 66,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFEAF3DE),
+        selectedIndex: 0,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
+          NavigationDestination(
+            icon: Icon(Icons.history_rounded),
+            label: 'History',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            label: 'You',
+          ),
+        ],
+        onDestinationSelected: (i) {
+          if (i != 0) _showComingSoon(context);
+        },
+      ),
+    );
+  }
+
+  void _showEnableDialog() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Keyboard setup preview'),
+      content: const Text(
+        'The finished setup flow will open Android keyboard settings, where you can enable KeySathi and choose it as your keyboard. This early preview does not change device settings yet.',
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Understood'),
+        ),
+      ],
+    ),
+  );
+
+  void _showSettings(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => const SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(24, 4, 24, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Preferences',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            SizedBox(height: 18),
+            ListTile(
+              leading: Icon(Icons.language_rounded),
+              title: Text('Languages'),
+              subtitle: Text('English · বাংলা'),
+            ),
+            ListTile(
+              leading: Icon(Icons.privacy_tip_outlined),
+              title: Text('Privacy & AI'),
+              subtitle: Text('Choose what text AI can process'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  void _showComingSoon(BuildContext context) => ScaffoldMessenger.of(context)
+      .showSnackBar(
+        const SnackBar(
+          content: Text('Coming soon — this is an early preview.'),
+        ),
+      );
+}
+
+class _KeyboardPreview extends StatelessWidget {
+  const _KeyboardPreview({required this.action});
+  final String action;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(10, 10, 10, 9),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF4F6F1),
+      borderRadius: BorderRadius.circular(19),
+    ),
+    child: Column(
+      children: [
+        Row(
+          children: [
+            const Icon(Icons.auto_awesome, color: Color(0xFF53834D), size: 15),
+            const SizedBox(width: 6),
+            Text(
+              '$action with AI',
+              style: const TextStyle(
+                color: ink,
+                fontWeight: FontWeight.w800,
+                fontSize: 11,
+              ),
+            ),
+            const Spacer(),
+            const Text(
+              'Friendly  ▾',
+              style: TextStyle(color: muted, fontSize: 10),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.tune_rounded, size: 14, color: muted),
+          ],
+        ),
+        const SizedBox(height: 9),
+        _letterRow('QWERTYUIOP'),
+        _letterRow('ASDFGHJKL'),
+        _letterRow('⇧ZXCVBNM⌫'),
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            const Expanded(child: _Keycap(label: '?123')),
+            const Expanded(flex: 4, child: _Keycap(label: 'English · বাংলা')),
+            const Expanded(flex: 3, child: _Keycap(label: 'space')),
+            const Expanded(child: _Keycap(label: '↵')),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _letterRow(String letters) => Row(
+    children: letters
+        .split('')
+        .map(
+          (letter) => Expanded(
+            child: Container(
+              margin: const EdgeInsets.all(1.2),
+              height: 27,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                letter,
+                style: const TextStyle(
+                  color: ink,
+                  fontSize: 8,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        )
+        .toList(),
+  );
+}
+
+class _Keycap extends StatelessWidget {
+  const _Keycap({required this.label});
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.all(1.2),
+    height: 25,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: muted,
+        fontSize: 7,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+class _ActionChip extends StatelessWidget {
+  const _ActionChip({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(14),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      decoration: BoxDecoration(
+        color: selected ? ink : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: selected ? ink : const Color(0xFFE8ECE5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 15,
+            color: selected ? mint : const Color(0xFF55705B),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : ink,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SetupStep extends StatelessWidget {
+  const _SetupStep({
+    required this.number,
+    required this.title,
+    required this.done,
+    required this.onTap,
+  });
+  final String number;
+  final String title;
+  final bool done;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(13),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8F5),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 22,
+            height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: done ? const Color(0xFF5D8D50) : const Color(0xFFE6EBE3),
+              shape: BoxShape.circle,
+            ),
+            child: done
+                ? const Icon(Icons.check, color: Colors.white, size: 14)
+                : Text(
+                    number,
+                    style: const TextStyle(
+                      color: muted,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: ink,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Icon(
+            done ? Icons.check_rounded : Icons.arrow_forward_rounded,
+            size: 15,
+            color: done ? const Color(0xFF5D8D50) : muted,
+          ),
+        ],
+      ),
+    ),
+  );
+}
